@@ -19,6 +19,9 @@ struct Item: Codable, Identifiable {
     var folder: URL
     var name: String
     let limit: Int
+    // Older queue files omit the group and continue in the main queue.
+    var group: String?
+    var queueName: String { group ?? "Main" }
     var phase: Phase = .queued
     var validator = ""
     var length: Int64 = -1
@@ -115,6 +118,7 @@ final class Manager: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private var timer: DispatchSourceTimer?
     private let root: URL
     private var jobs: [Job] = []
+    private var limits: [String: Int] = [:]
     private var requests: [Int: Request] = [:]
     private var activity: NSObjectProtocol?
     private var previous = Date()
@@ -176,15 +180,39 @@ final class Manager: NSObject, URLSessionDataDelegate, @unchecked Sendable {
             setAwake(false)
         }
     }
-    func add(_ source: URL, name: String, folder: URL, connections: Int) {
+    func setLimits(_ limits: [String: Int]) {
+        lane.async {
+            self.limits = limits.mapValues { min(6, max(1, $0)) }
+            self.schedule()
+        }
+    }
+
+    func setPaused(_ pause: Bool, inQueue name: String) {
+        lane.async {
+            for job in self.jobs where job.item.queueName == name {
+                if pause && [.queued, .probing, .downloading].contains(job.item.phase) {
+                    self.stop(job, .paused, "Queue paused by user")
+                } else if !pause && job.item.phase == .paused {
+                    job.item.phase = .queued
+                    job.log("Queue resumed")
+                }
+            }
+            self.schedule()
+        }
+    }
+
+    func add(
+        _ source: URL, name: String, folder: URL, connections: Int, queue: String = "Main", held: Bool = false
+    ) {
         guard Item.parse(source.absoluteString) != nil, folder.isFileURL else { return }
         lane.async {
             let item = Item(
                 id: UUID(), source: source, folder: folder,
                 name: Item.filename(name.isEmpty ? source.lastPathComponent : name),
-                limit: max(1, min(connections, 16)))
+                limit: max(1, min(connections, 16)), group: queue, phase: held ? .paused : .queued)
             let job = Job(item, root: self.root)
             self.jobs.append(job)
+            if held { job.log("Added for later. Waiting for Resume.") }
             job.log("Queued from \(source.host ?? "unknown") • up to \(item.limit) parallel requests")
             self.schedule()
         }
@@ -267,16 +295,23 @@ final class Manager: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         schedule()
     }
     private func schedule() {
-        var running = jobs.filter { $0.item.phase.active }.count
-        for job in jobs where job.item.phase == .queued && running < 2 {
-            running += 1
+        // Count each queue independently. A lowered limit takes effect as active files finish
+        // so a non-resumable stream never loses progress when changing this preference.
+        var running = [String: Int]()
+        for job in jobs where job.item.phase.active {
+            running[job.item.queueName, default: 0] += 1
+        }
+        for job in jobs where job.item.phase == .queued {
+            let queue = job.item.queueName
+            guard running[queue, default: 0] < (limits[queue] ?? 2) else { continue }
+            running[queue, default: 0] += 1
             job.item.phase = .probing
             job.rates = []
             job.lastBytes = job.item.bytes
             job.log("Checking server and saved progress")
             send(job, -1)
         }
-        setAwake(running > 0)
+        setAwake(!running.isEmpty)
         save()
         refresh()
     }
@@ -419,7 +454,7 @@ final class Manager: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         let validator = etag.hasPrefix("\"") && etag.hasSuffix("\"") ? etag : field("Last-Modified")
         if [408, 425, 429, 500, 502, 503, 504].contains(status) {
             let delay = min(86400, max(0, Int(field("Retry-After")) ?? 0))
-            retry(r, "HTTP \(status)", minimum: TimeInterval(delay))
+            retry(r, LookupFailure.http(status, post: false).message, minimum: TimeInterval(delay))
             return
         }
         if r.part == -1 && [400, 416, 501].contains(status) {
@@ -428,7 +463,7 @@ final class Manager: NSObject, URLSessionDataDelegate, @unchecked Sendable {
             return
         }
         guard status == 206 || status == 200 else {
-            fail(job, "HTTP \(status) • \(HTTPURLResponse.localizedString(forStatusCode:status))")
+            fail(job, LookupFailure.http(status, post: false).message)
             return
         }
         guard ["", "identity"].contains(field("Content-Encoding").lowercased()) else {
@@ -496,7 +531,7 @@ final class Manager: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         guard let r = requests[task.taskIdentifier] else { return }
         let job = r.job
         if let error = error {
-            retry(r, error.localizedDescription)
+            retry(r, LookupFailure.network(error, server: job.item.source.host ?? "the file server").message)
             return
         }
         guard r.accepted else {

@@ -1,9 +1,9 @@
 import AppKit
 import SwiftUI
 
-private let accent = Color(red: 0.025, green: 0.53, blue: 0.53)
+let accent = Color(red: 0.025, green: 0.53, blue: 0.53)
 private let formatBytes = ByteCountFormatter()
-private func bytes(_ n: Int64) -> String {
+func bytes(_ n: Int64) -> String {
     n == 0 ? "0 B" : formatBytes.string(fromByteCount: n)
 }
 private func speed(_ rate: Double) -> String { bytes(Int64(rate)) + "/s" }
@@ -16,6 +16,33 @@ final class Dashboard: ObservableObject {
     @Published var history = false
     @Published var error = ""
     @Published var saveError = ""
+    @Published var review: ReviewModel?
+    @Published var limits =
+        UserDefaults.standard.dictionary(forKey: "queueLimits") as? [String: Int] ?? ["Main": 2]
+    {
+        didSet {
+            UserDefaults.standard.set(limits, forKey: "queueLimits")
+            manager.setLimits(limits)
+        }
+    }
+    @Published var queue = UserDefaults.standard.string(forKey: "selectedQueue") ?? "Main" {
+        didSet { UserDefaults.standard.set(queue, forKey: "selectedQueue") }
+    }
+    var current: [Snapshot] { active.filter { $0.item.queueName == queue } }
+    var queueNames: [String] {
+        let names = Set(limits.keys).union(active.map { $0.item.queueName }).subtracting(["Main"])
+        return ["Main"] + names.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+    var maximum: Int {
+        get { limits[queue] ?? 2 }
+        set { limits[queue] = newValue }
+    }
+    @Published var sorted: Bool
+    var includesPost: Bool {
+        link.split(whereSeparator: { $0.isNewline }).contains {
+            Item.parse(String($0)).map(PostLookup.isX) ?? false
+        }
+    }
     @Published var folder: URL {
         didSet { UserDefaults.standard.set(folder, forKey: "folder") }
     }
@@ -28,55 +55,97 @@ final class Dashboard: ObservableObject {
             ($0.item.finished ?? .distantPast) > ($1.item.finished ?? .distantPast)
         }
     }
-    var visible: [Snapshot] { history ? completed : active }
+    var visible: [Snapshot] { history ? completed : current }
     var totalSpeed: Double { list.reduce(0) { $0 + $1.speed } }
 
     init(_ manager: Manager) {
         self.manager = manager
-        folder =
-            UserDefaults.standard.url(forKey: "folder")
-            ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+        let custom = UserDefaults.standard.url(forKey: "folder")
+        folder = custom ?? SavePlan.defaultFolder
+        sorted = UserDefaults.standard.object(forKey: "sortByType") as? Bool ?? (custom == nil)
         let value = UserDefaults.standard.integer(forKey: "connections")
         connections = (1...16).contains(value) ? value : 12
+        manager.setLimits(limits)
         manager.start { [weak self] rows, warning in
             DispatchQueue.main.async {
                 guard let self = self else { return }
-                let didFinish = !self.active.isEmpty && !rows.isEmpty && rows.allSatisfy { $0.item.phase == .done }
+                let didFinish =
+                    !self.current.isEmpty && rows.contains { $0.item.queueName == self.queue }
+                    && rows.allSatisfy { $0.item.queueName != self.queue || $0.item.phase == .done }
                 self.list = rows
                 self.saveError = warning
                 if didFinish { self.history = true }
             }
         }
     }
-    func chooseFolder() {
+    static func pick(_ folder: URL) -> URL? {
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
-        panel.directoryURL = folder
+        panel.directoryURL =
+            FileManager.default.fileExists(atPath: folder.path) ? folder : folder.deletingLastPathComponent()
         panel.prompt = "Save here"
-        if panel.runModal() == .OK, let url = panel.url { folder = url }
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+    func chooseFolder() {
+        guard let url = Self.pick(folder) else { return }
+        folder = url
+        sorted = false
+        UserDefaults.standard.set(false, forKey: "sortByType")
     }
     func paste() {
-        guard let text = NSPasteboard.general.string(forType: .string) else {
-            error = "Copy a direct file link first."
+        guard review == nil else { return }
+        guard
+            let text = NSPasteboard.general.string(forType: .string) ?? NSPasteboard.general.string(forType: .URL)
+        else {
+            error = "The clipboard has no link. Copy an X post or a direct file URL, then paste again."
             return
         }
         link = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        error = ""
+        enqueue(preview: true)
     }
-    func enqueue() {
-        let lines = link.split(whereSeparator: { $0.isNewline }).map(String.init)
-        let urls = lines.compactMap(Item.parse)
-        guard !urls.isEmpty && urls.count == lines.count else {
-            error = "Enter a direct HTTP or HTTPS file link without a username or password."
+    func enqueue(preview: Bool = false) {
+        let urls: [URL]
+        do { urls = try PostLookup.validate(link) } catch {
+            self.error = error.localizedDescription
             return
         }
-        guard lines.count == 1 || name.isEmpty else {
+        guard urls.count == 1 || name.isEmpty else {
             error = "Clear the filename to add multiple links."
             return
         }
-        for url in urls { manager.add(url, name: name, folder: folder, connections: connections) }
+        error = ""
+        if preview || urls.contains(where: PostLookup.isX) {
+            review = ReviewModel(urls, customName: name, root: folder, sorted: sorted)
+            return
+        }
+        let plans = SavePlan.make(
+            urls.map { Attachment.direct($0, name: name) }, root: folder, sorted: sorted,
+            queued: active.map { $0.item.file })
+        commit(plans, root: folder, sorted: sorted)
+    }
+
+    func commit(_ plans: [PlannedFile], root: URL, sorted: Bool, held: Bool = false) {
+        guard !plans.isEmpty else { return }
+        do {
+            for directory in Set(plans.map(\.folder)) {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            }
+        } catch {
+            let message = "Cannot create the download folder. " + error.localizedDescription
+            if let review { review.saveError = message } else { self.error = message }
+            return
+        }
+        self.folder = root
+        self.sorted = sorted
+        UserDefaults.standard.set(sorted, forKey: "sortByType")
+        for plan in plans {
+            manager.add(
+                plan.source, name: plan.name, folder: plan.folder, connections: connections, queue: queue,
+                held: held)
+        }
+        review = nil
         history = false
         link = ""
         name = ""
@@ -119,8 +188,7 @@ struct Home: View {
                 VStack(spacing: 10) {
                     HStack {
                         Image(systemName: "link").foregroundStyle(.secondary)
-                        TextField("Paste a direct file link", text: $model.link).textFieldStyle(.plain)
-                            .onSubmit { model.enqueue() }.onChange(of: model.link) { model.error = "" }
+                        LinkField(model: model).frame(height: 19)
                         Button("Paste") { model.paste() }.buttonStyle(.borderless)
                     }.padding(10).background(
                         Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 9))
@@ -142,16 +210,26 @@ struct Home: View {
                             .lineLimit(1).truncationMode(.middle)
                         }.buttonStyle(.plain).help(model.folder.path)
                         Spacer()
+                        if !model.includesPost && !model.link.isEmpty {
+                            Button("Review…") { model.enqueue(preview: true) }
+                        }
                         Button {
                             model.enqueue()
                         } label: {
                             Label(
-                                model.link.contains("\n") ? "Download all" : "Download",
-                                systemImage: "arrow.down.to.line"
+                                model.includesPost
+                                    ? "Review files" : model.link.contains("\n") ? "Download all" : "Download",
+                                systemImage: model.includesPost ? "rectangle.stack" : "arrow.down.to.line"
                             )
                             .fontWeight(.semibold).frame(minWidth: 99)
                         }.controlSize(.large).buttonStyle(.borderedProminent)
                             .disabled(model.link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                    if model.includesPost && model.error.isEmpty {
+                        Text(
+                            "Review sends the public post ID to FxTwitter. Files are saved only after confirmation."
+                        )
+                        .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                     }
                     if !model.error.isEmpty || !model.saveError.isEmpty {
                         Text(model.error.isEmpty ? model.saveError : model.error).font(.callout).foregroundStyle(
@@ -162,26 +240,21 @@ struct Home: View {
                 }
             }.padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 16)
             Divider()
+            QueueControls(model: model, allowRemoval: true).padding(.horizontal, 20).padding(.top, 12)
             HStack {
                 Picker("Downloads", selection: $model.history) {
-                    Text("Queue  \(model.active.count)").tag(false)
+                    Text("Queue  \(model.current.count)").tag(false)
                     Text("History  \(model.completed.count)").tag(true)
                 }.labelsHidden().pickerStyle(.segmented).frame(width: 225)
                 Spacer()
-                if !model.history && !model.active.isEmpty {
-                    let canPause = model.active.contains {
+                if !model.history && !model.current.isEmpty {
+                    let canPause = model.current.contains {
                         [.queued, .probing, .downloading].contains($0.item.phase)
                     }
-                    Button(canPause ? "Pause all" : "Resume all") {
-                        for row in model.active {
-                            if canPause {
-                                model.manager.pause(row.id)
-                            } else if row.item.phase == .paused {
-                                model.manager.resume(row.id)
-                            }
-                        }
+                    Button(canPause ? "Pause queue" : "Resume queue") {
+                        model.manager.setPaused(canPause, inQueue: model.queue)
                     }.buttonStyle(.borderless).disabled(
-                        !canPause && !model.active.contains { $0.item.phase == .paused })
+                        !canPause && !model.current.contains { $0.item.phase == .paused })
                 }
             }.padding(.horizontal, 20).padding(.vertical, 12)
             if model.visible.isEmpty {
@@ -192,7 +265,7 @@ struct Home: View {
                     Text(
                         model.history
                             ? "Completed downloads will appear here."
-                            : "Paste a link above, or copy several links and click Paste.\nUse one URL per line."
+                            : "Paste a link to review files before saving.\nPublic X post IDs are looked up via FxTwitter."
                     )
                     .multilineTextAlignment(.center).foregroundStyle(.secondary).lineSpacing(3)
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -205,11 +278,20 @@ struct Home: View {
             }
             Divider()
             HStack {
-                Text("Up to 2 simultaneous downloads").foregroundStyle(.secondary)
+                Text(
+                    "\(model.active.filter{$0.item.phase.active}.count) running  ·  \(model.active.count) unfinished across all queues"
+                ).foregroundStyle(.secondary)
                 Spacer()
-                Button("Open folder") { NSWorkspace.shared.open(model.folder) }.buttonStyle(.borderless)
+                Button("Open folder") {
+                    do {
+                        try FileManager.default.createDirectory(
+                            at: model.folder, withIntermediateDirectories: true)
+                        NSWorkspace.shared.open(model.folder)
+                    } catch { model.error = error.localizedDescription }
+                }.buttonStyle(.borderless)
             }.font(.caption).padding(.horizontal, 20).padding(.vertical, 10)
         }.tint(accent).frame(minWidth: 495, minHeight: 535)
+            .sheet(item: $model.review) { item in ReviewSheet(review: item, model: model) }
     }
 }
 
@@ -245,7 +327,9 @@ private struct DownloadCard: View {
                         color.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(item.name).font(.headline).lineLimit(1).truncationMode(.middle).help(item.file.path)
-                    Text(item.source.host ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(item.queueName + "  ·  " + (item.source.host ?? "")).font(.caption).foregroundStyle(
+                        .secondary
+                    ).lineLimit(1)
                 }
                 Spacer()
                 if done {

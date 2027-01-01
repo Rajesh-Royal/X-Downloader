@@ -1,7 +1,9 @@
 import AppKit
 import SwiftUI
 
-let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? ProcessInfo.processInfo.processName
+let appName =
+    Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
+    ?? ProcessInfo.processInfo.processName
 let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
 let files = FileManager.default
 // Keep the original storage path and window key so existing installations retain their state.
@@ -22,7 +24,7 @@ func requirements() {
         requirementsText + """
 
 
-            Use direct HTTP or HTTPS file links. Some sites require a browser sign-in or disable parallel downloads.
+            Paste a public X post to review media via FxTwitter. Direct HTTP and HTTPS links also work. Pasting opens the file review. Choose a queue and run one file at a time or up to six in parallel. Queue for later keeps the files paused until you resume.
 
             Closing the last window pauses the queue. Reopen \(appName) and choose Resume. Links for unfinished files are stored locally. Removing a row deletes its log.
             """

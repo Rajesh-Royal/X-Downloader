@@ -2,6 +2,7 @@ import CryptoKit
 import Foundation
 
 let root = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+try testMedia(root)
 let port = try String(contentsOf: root.appendingPathComponent("port"), encoding: .utf8)
 let source = "http://127.0.0.1:\(port)/"
 let expected = try Data(contentsOf: root.appendingPathComponent("expected"))
@@ -89,3 +90,49 @@ until { $0.isEmpty }
 precondition(FileManager.default.fileExists(atPath: completed.item.file.path))
 manager.shutdown()
 print("PASS history removal keeps completed files")
+
+// Two queues share the manager but schedule and pause independently.
+let grouped = try Manager(directory: root.appendingPathComponent("groups"))
+grouped.setLimits(["Series": 1, "Parallel": 2])
+grouped.start { list, warning in
+    precondition(warning.isEmpty)
+    precondition(list.filter { $0.item.queueName == "Series" && $0.item.phase.active }.count <= 1)
+    guardLock.lock()
+    snapshots = list
+    guardLock.unlock()
+}
+func waitForGroups(_ condition: ([Snapshot]) -> Bool) {
+    for _ in 0..<500 {
+        let list = rows()
+        if condition(list) { return }
+        Thread.sleep(forTimeInterval: 0.03)
+    }
+    fatalError("Queue scheduling timed out")
+}
+for i in 0..<9 {
+    grouped.add(
+        URL(string: source + "slow")!, name: "group-\(i)", folder: root, connections: 2,
+        queue: i < 3 ? "Series" : "Parallel", held: true)
+}
+waitForGroups { $0.count == 9 && $0.allSatisfy { $0.item.phase == .paused && $0.connections == 0 } }
+grouped.setPaused(false, inQueue: "Series")
+grouped.setPaused(false, inQueue: "Parallel")
+waitForGroups { $0[0].item.phase.active && $0.filter { $0.item.phase.active }.count == 3 }
+grouped.setLimits(["Series": 1, "Parallel": 6])
+waitForGroups { $0.filter { $0.item.phase.active }.count == 7 }
+grouped.setPaused(true, inQueue: "Parallel")
+waitForGroups { $0[0].item.phase.active && $0.dropFirst(3).allSatisfy { $0.item.phase == .paused } }
+waitForGroups { $0[0].item.phase == .done && $0[1].item.phase.active && $0[2].item.phase == .queued }
+grouped.shutdown()
+let restored = try Manager(directory: root.appendingPathComponent("groups"))
+restored.start { list, _ in
+    guardLock.lock()
+    snapshots = list
+    guardLock.unlock()
+}
+waitForGroups {
+    $0.count == 9 && $0[0].item.phase == .done && $0.dropFirst().allSatisfy { $0.item.phase == .paused }
+}
+precondition(rows()[1].item.queueName == "Series" && rows()[8].item.queueName == "Parallel")
+restored.shutdown()
+print("PASS queued for later, independent queues, FIFO, runtime increase to six, scoped pause and relaunch")
