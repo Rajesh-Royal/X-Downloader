@@ -9,15 +9,35 @@ X Downloader is a macOS project for studying media previews, parallel file trans
 >
 > Only access, download or share media you are authorized to use in that way. A public link alone does not grant permission. Respect copyright, privacy and the terms of each service, including [X’s Terms of Service](https://x.com/en/tos). Do not bypass access controls or use the app for unauthorized scraping.
 
-<p align="center"><a href="https://github.com/Rajesh-Royal/X-Downloader/releases/download/v1.1.2/X-Downloader-1.1.2-macOS-universal.zip"><strong>Download for Mac (universal ZIP)</strong></a> · <a href="https://github.com/Rajesh-Royal/X-Downloader/releases/latest">Release notes and SHA-256</a></p>
+<p align="center"><a href="https://github.com/Rajesh-Royal/X-Downloader/releases/download/v1.1.2/X-Downloader-1.1.2-macOS-universal.zip"><strong>Download for Mac (universal ZIP)</strong></a> · <a href="#if-macos-blocks-the-first-launch">First launch help</a> · <a href="https://github.com/Rajesh-Royal/X-Downloader/releases/latest">Release notes and SHA-256</a></p>
 
 ## Get started
 
 **Requires macOS 14 Sonoma or later** on Apple silicon or Intel. All runtime components ship with macOS. No Python, Homebrew, FFmpeg or Xcode installation is needed.
 
-1. Download and unzip the [Mac app](https://github.com/Rajesh-Royal/X-Downloader/releases/download/v1.1.2/X-Downloader-1.1.2-macOS-universal.zip).
-2. Open **X Downloader**. Select **Install & Open** to copy it to `~/Applications`, or choose **Run Once** to try it in place.
+1. Download and unzip the [Mac app](https://github.com/Rajesh-Royal/X-Downloader/releases/download/v1.1.2/X-Downloader-1.1.2-macOS-universal.zip). Double-click **X Downloader**. If you see **“X Downloader” Not Opened**, follow the [first launch steps](#if-macos-blocks-the-first-launch) below.
+2. Select **Install & Open** to copy it to `~/Applications`, or choose **Run Once** to try it in place.
 3. Paste a public X post or direct file URL with **⌘V** or **Paste**. The review window opens automatically. Select your files, choose a queue and click **Download** or **Queue for later**.
+
+Already installed? Quit the earlier version and replace the app in `~/Applications` with the unzipped copy. Your queue, history and preferences carry over from X Downloader or SplitFetch.
+
+### If macOS blocks the first launch
+
+X Downloader 1.1.2 is signed locally (ad hoc) and hasn’t been notarized by Apple. Only continue if you trust the [official release](https://github.com/Rajesh-Royal/X-Downloader/releases/tag/v1.1.2) and have verified your download. [Stop if macOS reports malware or damage](https://support.apple.com/en-us/102445).
+
+1. If Apple says it **could not verify** X Downloader, click **Done**.
+2. Open **System Settings → Privacy & Security** and scroll to **Security**.
+3. Find **X Downloader** and click **Open Anyway**. On some macOS versions, click **Open** first.
+4. Confirm **Open** and authenticate if asked. Then choose **Install & Open** or **Run Once**.
+
+**Can’t find Open Anyway?** [Since macOS 15 Sequoia](https://developer.apple.com/news/?id=saqachfa), approval is in System Settings. The option appears for [about an hour](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac) after a blocked attempt. If it has expired, try opening the app again.
+
+<details>
+<summary>How to verify the ZIP</summary>
+
+Save [SHA256SUMS.txt](https://github.com/Rajesh-Royal/X-Downloader/releases/download/v1.1.2/SHA256SUMS.txt) beside the original ZIP. In Terminal, run `shasum -a 256 -c SHA256SUMS.txt` in that folder. An `OK` result confirms that the ZIP matches the release. It doesn’t establish that the app is safe.
+
+</details>
 
 ### Preview a post
 
@@ -31,11 +51,6 @@ Paste the link you copied from X. Links ending in `/photo/1` or `/video/1` open 
 For a typed URL press Return to review. Direct HTTP(S) links also offer a **Download** shortcut. Invalid links are flagged before lookup. An unreachable server, a refused request and a missing post each get a separate explanation. Sizes appear as unknown if a server omits its file length. Existing files are preserved with numbered names for new arrivals.
 
 Only public post attachments are supported. Private posts, browser sign-ins, streaming playlists and general web pages are unsupported. Download content you have permission to save.
-
-> **First launch**<br>
-> This build is ad hoc signed and has no Apple notarization. macOS may block it. Review [Apple’s guidance for opening downloaded apps](https://support.apple.com/en-us/102445) and verify the source before opening. To check that the download matches the release, save both the ZIP and `SHA256SUMS.txt` in the same folder and run `shasum -a 256 -c SHA256SUMS.txt` there.
-
-Already installed? Quit the earlier version and replace the app in `~/Applications` with the unzipped copy. Your queue, history and preferences carry over from X Downloader or SplitFetch.
 
 ## Use independent queues
 
