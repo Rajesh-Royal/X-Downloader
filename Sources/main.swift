@@ -1,11 +1,14 @@
 import AppKit
 import SwiftUI
 
+let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? ProcessInfo.processInfo.processName
+let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
 let files = FileManager.default
+// Keep the original storage path and window key so existing installations retain their state.
 let support = files.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent(
     "SplitFetch")
 let applications = files.homeDirectoryForCurrentUser.appendingPathComponent("Applications")
-let destination = applications.appendingPathComponent("SplitFetch.app")
+let destination = applications.appendingPathComponent("\(appName).app")
 let requirementsText = """
     Requires macOS 14 or later on Apple silicon or Intel, an internet connection and space for your download.
 
@@ -14,14 +17,14 @@ let requirementsText = """
 
 func requirements() {
     let alert = NSAlert()
-    alert.messageText = "SplitFetch 1.0 • Requirements"
+    alert.messageText = "\(appName) \(version) • Requirements"
     alert.informativeText =
         requirementsText + """
 
 
             Use direct HTTP or HTTPS file links. Some sites require a browser sign-in or disable parallel downloads.
 
-            Closing the last window pauses the queue. Reopen SplitFetch and choose Resume. Links for unfinished files are stored locally. Removing a row deletes its log.
+            Closing the last window pauses the queue. Reopen \(appName) and choose Resume. Links for unfinished files are stored locally. Removing a row deletes its log.
             """
     alert.addButton(withTitle: "OK")
     alert.runModal()
@@ -29,7 +32,7 @@ func requirements() {
 
 func problem(_ message: String) {
     let alert = NSAlert()
-    alert.messageText = "SplitFetch"
+    alert.messageText = appName
     alert.informativeText = message
     alert.alertStyle = .warning
     alert.runModal()
@@ -37,7 +40,7 @@ func problem(_ message: String) {
 
 func install(_ bundle: URL, to destination: URL) throws {
     try files.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-    let temp = destination.deletingLastPathComponent().appendingPathComponent(".SplitFetch-\(UUID()).app")
+    let temp = destination.deletingLastPathComponent().appendingPathComponent(".\(appName)-\(UUID()).app")
     defer { try? files.removeItem(at: temp) }
     try files.copyItem(at: bundle, to: temp)
     guard Bundle(url: temp)?.bundleIdentifier == Bundle.main.bundleIdentifier else {
@@ -53,12 +56,12 @@ func offerInstall() -> Bool {
     if path == destination.resolvingSymlinksInPath().path || path.hasPrefix("/Applications/") { return false }
     let exists = files.fileExists(atPath: destination.path)
     let alert = NSAlert()
-    alert.messageText = exists ? "SplitFetch is already installed" : "Install SplitFetch?"
+    alert.messageText = exists ? "\(appName) is already installed" : "Install \(appName)?"
     alert.informativeText =
         requirementsText + "\n\n"
         + (exists
             ? "Open the installed copy in ~/Applications or run this copy once."
-            : "Install & Open copies SplitFetch to your Applications folder (~/Applications) and opens it.")
+            : "Install & Open copies \(appName) to your Applications folder (~/Applications) and opens it.")
     alert.addButton(withTitle: exists ? "Open installed copy" : "Install & Open")
     alert.addButton(withTitle: "Run Once")
     alert.addButton(withTitle: "Quit")
@@ -79,7 +82,7 @@ func offerInstall() -> Bool {
             }
         } catch {
             problem(
-                "Could not install SplitFetch. \(error.localizedDescription) You can run it from this location instead."
+                "Could not install \(appName). \(error.localizedDescription) You can run it from this location instead."
             )
             return false
         }
@@ -104,7 +107,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
                 at: support, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             lock = Darwin.open(support.appendingPathComponent("instance.lock").path, O_CREAT | O_RDWR, 0o600)
             guard lock >= 0, flock(lock, LOCK_EX | LOCK_NB) == 0 else {
-                problem("SplitFetch cannot lock its queue. Check whether another copy is running.")
+                problem("\(appName) cannot lock its queue. Check whether another copy is running.")
                 NSApp.terminate(nil)
                 return
             }
@@ -114,7 +117,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
             let w = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 550, height: 620),
                 styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-            w.title = "SplitFetch"
+            w.title = appName
             w.titleVisibility = .hidden
             w.titlebarAppearsTransparent = true
             w.isReleasedWhenClosed = false
@@ -146,15 +149,15 @@ func submenu(_ title: String) -> NSMenu {
     bar.addItem(withTitle: title, action: nil, keyEquivalent: "").submenu = menu
     return menu
 }
-let main = submenu("SplitFetch")
+let main = submenu(appName)
 main.addItem(
-    withTitle: "About SplitFetch", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)),
+    withTitle: "About \(appName)", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)),
     keyEquivalent: "")
 main.addItem(withTitle: "Requirements and Help", action: #selector(Delegate.showHelp), keyEquivalent: "?").target =
     delegate
 main.addItem(.separator())
-main.addItem(withTitle: "Hide SplitFetch", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-main.addItem(withTitle: "Quit SplitFetch", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+main.addItem(withTitle: "Hide \(appName)", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+main.addItem(withTitle: "Quit \(appName)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 let edit = submenu("Edit")
 for (title, action, key) in [
     ("Undo", "undo:", "z"), ("Cut", "cut:", "x"), ("Copy", "copy:", "c"), ("Paste", "paste:", "v"),

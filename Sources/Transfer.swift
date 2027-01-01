@@ -556,7 +556,7 @@ final class Manager: NSObject, URLSessionDataDelegate, @unchecked Sendable {
                     var values = URLResourceValues()
                     values.quarantineProperties = [
                         kLSQuarantineTypeKey as String: kLSQuarantineTypeWebDownload as String,
-                        kLSQuarantineAgentNameKey as String: "SplitFetch",
+                        kLSQuarantineAgentNameKey as String: ProcessInfo.processInfo.processName,
                         kLSQuarantineTimeStampKey as String: Date(),
                     ]
                     var marked = file

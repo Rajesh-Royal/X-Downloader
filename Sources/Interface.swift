@@ -103,7 +103,7 @@ struct Home: View {
             VStack(spacing: 13) {
                 HStack(spacing: 8) {
                     Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 36, height: 36)
-                    Text("SplitFetch").font(.system(size: 20, weight: .bold, design: .rounded))
+                    Text(appName).font(.system(size: 20, weight: .bold, design: .rounded))
                     Spacer()
                     if model.totalSpeed > 0 {
                         Label(speed(model.totalSpeed), systemImage: "arrow.down").monospacedDigit()
