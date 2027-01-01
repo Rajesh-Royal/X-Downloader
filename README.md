@@ -1,51 +1,57 @@
-# X Downloader
+<p align="center"><img src="Docs/AppIcon.png" width="96" alt=""></p>
+<h1 align="center">X Downloader</h1>
+<p align="center">A native macOS download manager for direct links, with parallel transfers, live speed graphs and resumable downloads.</p>
+<p align="center"><a href="https://github.com/Rajesh-Royal/X-Downloader/releases/download/v1.0.1/X-Downloader-1.0.1-macOS-universal.zip"><strong>Download for Mac (universal ZIP)</strong></a> · <a href="https://github.com/Rajesh-Royal/X-Downloader/releases/latest">Release notes and SHA-256</a></p>
 
-A native Mac download manager for direct file links. Queue multiple files, follow a live speed graph, pause a transfer and pick it up again later.
+## Get started
 
-[**Download X Downloader for Mac**](https://github.com/Rajesh-Royal/X-Downloader/releases/download/v1.0.1/X-Downloader-1.0.1-macOS-universal.zip) · [Releases and checksums](https://github.com/Rajesh-Royal/X-Downloader/releases)
+**Requires macOS 14 Sonoma or later** on Apple silicon or Intel. All runtime components ship with macOS. No Python, Homebrew, FFmpeg or Xcode installation is needed.
 
-Previously called SplitFetch. Quit the old app before opening X Downloader. Your queue, history and preferences carry over.
+1. Download and unzip the [Mac app](https://github.com/Rajesh-Royal/X-Downloader/releases/download/v1.0.1/X-Downloader-1.0.1-macOS-universal.zip).
+2. Open **X Downloader**. Select **Install & Open** to copy it to `~/Applications`, or choose **Run Once** to try it in place.
+3. Paste a direct file link, choose where to save it and click **Download**. The default destination is Downloads.
 
-## Install
+The app works with direct HTTP or HTTPS file links from any site that allows them. For example, use a direct MP4 link for a video. X post URLs, web pages, streaming playlists and browser sign-ins are unsupported. A sign-in page may be saved as a file if a link requires authentication.
 
-You need **macOS 14 Sonoma or later**, an Apple silicon or Intel Mac, an internet connection and enough space for your files. All runtime components ship with macOS. You don't need Python, Homebrew, FFmpeg, Xcode or an administrator account.
+> **First launch**<br>
+> This build is ad hoc signed and has no Apple notarization. macOS may block it. Review [Apple’s guidance for opening downloaded apps](https://support.apple.com/en-us/102445) and verify the source before opening. To check that the download matches the release, save both the ZIP and `SHA256SUMS.txt` in the same folder and run `shasum -a 256 -c SHA256SUMS.txt` there.
 
-1. Sign in to GitHub with access to this private repository. Download and unzip the X Downloader universal ZIP.
-2. Open **X Downloader**. The setup window lists requirements.
-3. Choose **Install & Open** to install in `~/Applications`, or **Run Once** to try the app from its current location.
+Upgrading from **SplitFetch**? Quit the earlier app first. X Downloader keeps your queue, history and preferences.
 
-The release is ad hoc signed and has no Apple notarization. macOS may ask for approval or block a first launch. Verify the source and the ZIP checksum before opening. See [Apple’s guidance on safely opening apps](https://support.apple.com/en-us/102445). A managed Mac may require an administrator's approval. If a copy is already installed, the installer offers to open it and leaves it untouched.
+## Manage downloads
 
-## Download files
+| Action | How it works |
+| --- | --- |
+| Add a batch | Copy one URL per line, click **Paste**, leave the filename empty and choose **Download all**. |
+| Adjust parallelism | Choose 1–16 parallel requests per file. Two files can run at once. Servers may limit the number of connections or the transfer rate. |
+| Track progress | Each card shows a 30-second speed graph, bytes downloaded, time remaining, active requests and retries. |
+| Pause and resume | Pause individual files or the whole queue. Closing the last window pauses transfers. Select **Resume all** after reopening the app. |
+| Diagnose a stall | Click **Log** to see timestamps, range requests and errors. The app flags an idle request after 8 seconds and retries after 20 seconds. Transient failures get up to five retries with increasing delays. |
+| Find a file | In **History**, open the file, reveal it in Finder or copy its SHA-256 checksum. Duplicate filenames receive a numbered suffix. |
 
-- Paste an HTTP or HTTPS file link, optionally enter a filename and choose a destination. The default is Downloads. Prefer HTTPS.
-- For a batch, copy one link per line, click **Paste**, leave the filename empty and choose **Download all**.
-- Choose **1–16 connections** per new file. Two files can run at once. The number refers to parallel requests. HTTP/2 can share a connection across requests.
-- The card shows speed, time remaining, transfer progress, active requests and retries. Use **Log** for timestamped diagnostics. The app reports stalls after 8 seconds and retries an inactive request after 20 seconds. Transient failures get up to five retries with increasing delays.
-- Closing the last window pauses transfers. On relaunch use **Resume all**. Completed files appear in **History** with Open, Finder and Copy SHA-256 controls. A name collision adds a numbered suffix. Removing a history entry keeps its file. Removing an unfinished transfer deletes its partial file.
-- Use **X Downloader → Requirements and Help** to review setup information.
+### Resume and verification
 
-### Link and integrity limits
+Parallel transfers require byte ranges and a strong ETag or Last-Modified date. The app checks the returned range and file version before writing each part. If the source changes, a fresh download may be necessary. Single-stream downloads restart from the beginning on resume. Expired signed links require a new URL.
 
-Use direct file links. Web pages, streaming playlists, browser sessions and DRM are outside the scope of the app. A site that returns a sign-in page may save that page instead of the intended file.
+X Downloader checks byte counts, calculates SHA-256 and applies macOS download quarantine to finished files. Compare the checksum with one provided by the file publisher when available. A local checksum alone cannot establish authenticity. The app does not decode or transcode media.
 
-Parallel transfers require byte ranges and a strong ETag or Last-Modified date. X Downloader checks the Content-Range and file version on each request. Single-stream downloads restart from the beginning on resume. A changed source may require a fresh start. An expired signed URL needs a new link.
+### Privacy and storage
 
-X Downloader checks byte counts, computes a SHA-256 digest and marks finished files with macOS download quarantine before publishing them. Compare the digest with the publisher's expected value when available. The digest alone cannot establish authenticity. Media files are handled like any other file, without decoding or transcoding.
+The app has no analytics or account service. Partial data stays in a hidden `.splitfetch-<id>.part` file in the destination folder. The queue and logs live in `~/Library/Application Support/SplitFetch/` for compatibility with older versions.
 
-### Local data
+Unfinished entries include the full URL, which may contain temporary access tokens. Keep that folder private. Completed entries retain the host and file details. Removing a history entry deletes its log and leaves the saved file in place. Removing an unfinished download deletes its partial file and log.
 
-An unfinished download uses a hidden `.splitfetch-<id>.part` file in the chosen destination. Queue state and individual logs live under `~/Library/Application Support/SplitFetch/`. The queue includes the full URL for unfinished downloads, which can contain temporary access tokens. Treat that directory as private. Completed entries retain the host and file information. The app has no analytics or account service.
+## Build and test
 
-## Build and test from source
-
-Use recent Apple Command Line Tools on macOS. The build uses Swift, SwiftUI, AppKit, URLSession and CryptoKit.
+Use recent Apple Command Line Tools on macOS. The app uses Swift, SwiftUI, AppKit, URLSession and CryptoKit.
 
 ```sh
+git clone https://github.com/Rajesh-Royal/X-Downloader.git
+cd X-Downloader
 ./Scripts/build.sh
 ./Scripts/test.sh
 ```
 
-The build produces a universal app, ZIP and SHA256SUMS.txt under `build/`. To sign with your own Developer ID Application certificate, set the `SIGN_IDENTITY` environment variable when building. Notarization is a separate distribution step.
+The build produces the universal app, ZIP and `SHA256SUMS.txt` under `build/`. To use your own Developer ID Application certificate, set the `SIGN_IDENTITY` environment variable before building. Notarization is a separate distribution step.
 
-Only the developer test suite uses Python 3. It starts a temporary loopback HTTP fixture, tests real transfers against known data, and removes the fixture on exit. It covers concurrent requests, pause and relaunch, changed sources, retries, stalls, invalid ranges, redirects, single streams, empty files, duplicate filenames, macOS download quarantine and history removal.
+Only the developer tests require Python 3. They start a temporary loopback HTTP server, compare downloads with known data and remove the test files on exit. Tests cover parallel requests, pause and relaunch, changed sources, stalls, retries, invalid ranges, redirects, single streams, empty files, name collisions, quarantine and history removal.
