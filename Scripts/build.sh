@@ -7,6 +7,7 @@ executable=$(plutil -extract CFBundleExecutable raw -o - Info.plist)
 app="build/$name.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" build/AppIcon.iconset
 cp Info.plist "$app/Contents/Info.plist"
+cp LICENSE "$app/Contents/Resources/LICENSE.txt"
 swift Scripts/Icon.swift build/AppIcon.iconset
 iconutil -c icns build/AppIcon.iconset -o "$app/Contents/Resources/AppIcon.icns"
 for arch in arm64 x86_64; do

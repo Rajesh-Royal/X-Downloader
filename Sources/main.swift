@@ -15,6 +15,8 @@ let requirementsText = """
     Requires macOS 14 or later on Apple silicon or Intel, an internet connection and space for your download.
 
     Everything else is built in. No Python, Homebrew, FFmpeg or administrator password is needed.
+
+    For educational purposes only. Use is limited to noncommercial learning, teaching and research. Save only authorized content and follow each service’s terms. This app is unaffiliated with X Corp. and FxTwitter.
     """
 
 func requirements() {
@@ -29,7 +31,12 @@ func requirements() {
             Closing the last window pauses the queue. Reopen \(appName) and choose Resume. Links for unfinished files are stored locally. Removing a row deletes its log.
             """
     alert.addButton(withTitle: "OK")
-    alert.runModal()
+    if let license = Bundle.main.url(forResource: "LICENSE", withExtension: "txt") {
+        alert.addButton(withTitle: "View License")
+        if alert.runModal() == .alertSecondButtonReturn { NSWorkspace.shared.open(license) }
+    } else {
+        alert.runModal()
+    }
 }
 
 func problem(_ message: String) {

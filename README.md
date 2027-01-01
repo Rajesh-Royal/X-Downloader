@@ -1,13 +1,21 @@
-<p align="center"><img src="Docs/AppIcon.png" width="96" alt=""></p>
+<p align="center"><img src="Assets/AppIcon.png" width="116" alt="X Downloader icon with a black X and a download badge in the lower-right corner"></p>
 <h1 align="center">X Downloader</h1>
-<p align="center">Preview photos and videos from public X posts, pick the files you want and download them on your Mac. Direct file links work too.</p>
-<p align="center"><a href="https://github.com/Rajesh-Royal/X-Downloader/releases/download/v1.1.1/X-Downloader-1.1.1-macOS-universal.zip"><strong>Download for Mac (universal ZIP)</strong></a> · <a href="https://github.com/Rajesh-Royal/X-Downloader/releases/latest">Release notes and SHA-256</a></p>
+<p align="center"><strong>For educational purposes only</strong></p>
+
+X Downloader is a macOS project for studying media previews, parallel file transfers and download queues. It is independent of X Corp. and FxTwitter. Neither service sponsors or endorses this project.
+
+> [!IMPORTANT]
+> The [X Downloader Educational Use License](LICENSE) permits **noncommercial learning, teaching and research only**. Commercial use and other uses require separate written permission. If you share a copy or modification, include the license and copyright notice, identify your changes and keep the same terms.
+>
+> Only access, download or share media you are authorized to use in that way. A public link alone does not grant permission. Respect copyright, privacy and the terms of each service, including [X’s Terms of Service](https://x.com/en/tos). Do not bypass access controls or use the app for unauthorized scraping.
+
+<p align="center"><a href="https://github.com/Rajesh-Royal/X-Downloader/releases/download/v1.1.2/X-Downloader-1.1.2-macOS-universal.zip"><strong>Download for Mac (universal ZIP)</strong></a> · <a href="https://github.com/Rajesh-Royal/X-Downloader/releases/latest">Release notes and SHA-256</a></p>
 
 ## Get started
 
 **Requires macOS 14 Sonoma or later** on Apple silicon or Intel. All runtime components ship with macOS. No Python, Homebrew, FFmpeg or Xcode installation is needed.
 
-1. Download and unzip the [Mac app](https://github.com/Rajesh-Royal/X-Downloader/releases/download/v1.1.1/X-Downloader-1.1.1-macOS-universal.zip).
+1. Download and unzip the [Mac app](https://github.com/Rajesh-Royal/X-Downloader/releases/download/v1.1.2/X-Downloader-1.1.2-macOS-universal.zip).
 2. Open **X Downloader**. Select **Install & Open** to copy it to `~/Applications`, or choose **Run Once** to try it in place.
 3. Paste a public X post or direct file URL with **⌘V** or **Paste**. The review window opens automatically. Select your files, choose a queue and click **Download** or **Queue for later**.
 
@@ -77,3 +85,9 @@ cd X-Downloader
 The build produces the universal app, ZIP and `SHA256SUMS.txt` under `build/`. To use your own Developer ID Application certificate, set the `SIGN_IDENTITY` environment variable before building. Notarization is a separate distribution step.
 
 Only the developer tests require Python 3. They start a temporary loopback HTTP server, compare downloads with known data and remove the test files on exit. Tests cover independent queues and concurrency limits, link validation, error messages, post parsing, file selection, quality choices, folder routing, parallel requests, pause and relaunch, changed sources, stalls, retries, invalid ranges, redirects, single streams, empty files, name collisions, quarantine and history removal.
+
+## License
+
+Copyright © 2027 Rajesh Royal. The [educational-use license](LICENSE) covers the software and documentation. It grants no rights to third-party content, trademarks, logos or services. The software is provided without warranty to the extent permitted by law.
+
+To read the full license in the Mac app, choose **X Downloader → Requirements and Help → View License**.
