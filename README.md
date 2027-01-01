@@ -1,13 +1,13 @@
 <p align="center"><img src="Docs/AppIcon.png" width="96" alt=""></p>
 <h1 align="center">X Downloader</h1>
 <p align="center">Preview photos and videos from public X posts, pick the files you want and download them on your Mac. Direct file links work too.</p>
-<p align="center"><a href="https://github.com/Rajesh-Royal/X-Downloader/releases/download/v1.1.0/X-Downloader-1.1.0-macOS-universal.zip"><strong>Download for Mac (universal ZIP)</strong></a> · <a href="https://github.com/Rajesh-Royal/X-Downloader/releases/latest">Release notes and SHA-256</a></p>
+<p align="center"><a href="https://github.com/Rajesh-Royal/X-Downloader/releases/download/v1.1.1/X-Downloader-1.1.1-macOS-universal.zip"><strong>Download for Mac (universal ZIP)</strong></a> · <a href="https://github.com/Rajesh-Royal/X-Downloader/releases/latest">Release notes and SHA-256</a></p>
 
 ## Get started
 
 **Requires macOS 14 Sonoma or later** on Apple silicon or Intel. All runtime components ship with macOS. No Python, Homebrew, FFmpeg or Xcode installation is needed.
 
-1. Download and unzip the [Mac app](https://github.com/Rajesh-Royal/X-Downloader/releases/download/v1.1.0/X-Downloader-1.1.0-macOS-universal.zip).
+1. Download and unzip the [Mac app](https://github.com/Rajesh-Royal/X-Downloader/releases/download/v1.1.1/X-Downloader-1.1.1-macOS-universal.zip).
 2. Open **X Downloader**. Select **Install & Open** to copy it to `~/Applications`, or choose **Run Once** to try it in place.
 3. Paste a public X post or direct file URL with **⌘V** or **Paste**. The review window opens automatically. Select your files, choose a queue and click **Download** or **Queue for later**.
 
