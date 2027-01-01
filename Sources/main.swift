@@ -1,0 +1,169 @@
+import AppKit
+import SwiftUI
+
+let files = FileManager.default
+let support = files.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent(
+    "SplitFetch")
+let applications = files.homeDirectoryForCurrentUser.appendingPathComponent("Applications")
+let destination = applications.appendingPathComponent("SplitFetch.app")
+let requirementsText = """
+    Requires macOS 14 or later on Apple silicon or Intel, an internet connection and space for your download.
+
+    Everything else is built in. No Python, Homebrew, FFmpeg or administrator password is needed.
+    """
+
+func requirements() {
+    let alert = NSAlert()
+    alert.messageText = "SplitFetch 1.0 • Requirements"
+    alert.informativeText =
+        requirementsText + """
+
+
+            Use direct HTTP or HTTPS file links. Some sites require a browser sign-in or disable parallel downloads.
+
+            Closing the last window pauses the queue. Reopen SplitFetch and choose Resume. Links for unfinished files are stored locally. Removing a row deletes its log.
+            """
+    alert.addButton(withTitle: "OK")
+    alert.runModal()
+}
+
+func problem(_ message: String) {
+    let alert = NSAlert()
+    alert.messageText = "SplitFetch"
+    alert.informativeText = message
+    alert.alertStyle = .warning
+    alert.runModal()
+}
+
+func install(_ bundle: URL, to destination: URL) throws {
+    try files.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+    let temp = destination.deletingLastPathComponent().appendingPathComponent(".SplitFetch-\(UUID()).app")
+    defer { try? files.removeItem(at: temp) }
+    try files.copyItem(at: bundle, to: temp)
+    guard Bundle(url: temp)?.bundleIdentifier == Bundle.main.bundleIdentifier else {
+        throw CocoaError(.fileReadCorruptFile)
+    }
+    try files.moveItem(at: temp, to: destination)
+}
+
+// Show requirements before touching queue data. A portable copy never overwrites an installed app.
+func offerInstall() -> Bool {
+    let url = Bundle.main.bundleURL
+    let path = url.resolvingSymlinksInPath().path
+    if path == destination.resolvingSymlinksInPath().path || path.hasPrefix("/Applications/") { return false }
+    let exists = files.fileExists(atPath: destination.path)
+    let alert = NSAlert()
+    alert.messageText = exists ? "SplitFetch is already installed" : "Install SplitFetch?"
+    alert.informativeText =
+        requirementsText + "\n\n"
+        + (exists
+            ? "Open the installed copy in ~/Applications or run this copy once."
+            : "Install & Open copies SplitFetch to your Applications folder (~/Applications) and opens it.")
+    alert.addButton(withTitle: exists ? "Open installed copy" : "Install & Open")
+    alert.addButton(withTitle: "Run Once")
+    alert.addButton(withTitle: "Quit")
+    switch alert.runModal() {
+    case .alertFirstButtonReturn:
+        do {
+            if !exists { try install(url, to: destination) }
+            guard Bundle(url: destination)?.bundleIdentifier == Bundle.main.bundleIdentifier else {
+                throw CocoaError(.fileWriteFileExists)
+            }
+            let config = NSWorkspace.OpenConfiguration()
+            config.createsNewApplicationInstance = true
+            NSWorkspace.shared.openApplication(at: destination, configuration: config) { _, error in
+                DispatchQueue.main.async {
+                    if let error = error { problem(error.localizedDescription) }
+                    NSApp.terminate(nil)
+                }
+            }
+        } catch {
+            problem(
+                "Could not install SplitFetch. \(error.localizedDescription) You can run it from this location instead."
+            )
+            return false
+        }
+        return true
+    case .alertSecondButtonReturn: return false
+    default:
+        NSApp.terminate(nil)
+        return true
+    }
+}
+
+final class Delegate: NSObject, NSApplicationDelegate {
+    var manager: Manager?
+    var window: NSWindow?
+    var lock: Int32 = -1
+    @objc func showHelp() { requirements() }
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.activate(ignoringOtherApps: true)
+        if offerInstall() { return }
+        do {
+            try files.createDirectory(
+                at: support, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            lock = Darwin.open(support.appendingPathComponent("instance.lock").path, O_CREAT | O_RDWR, 0o600)
+            guard lock >= 0, flock(lock, LOCK_EX | LOCK_NB) == 0 else {
+                problem("SplitFetch cannot lock its queue. Check whether another copy is running.")
+                NSApp.terminate(nil)
+                return
+            }
+            let engine = try Manager(directory: support)
+            manager = engine
+            let home = Home(model: Dashboard(engine))
+            let w = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 550, height: 620),
+                styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+            w.title = "SplitFetch"
+            w.titleVisibility = .hidden
+            w.titlebarAppearsTransparent = true
+            w.isReleasedWhenClosed = false
+            w.contentView = NSHostingView(rootView: home)
+            w.contentMinSize = NSSize(width: 495, height: 535)
+            w.center()
+            w.setFrameAutosaveName("SplitFetch")
+            window = w
+            w.makeKeyAndOrderFront(nil)
+        } catch {
+            problem("Could not load the queue. \(error.localizedDescription)\n\n\(support.path)")
+            NSApp.terminate(nil)
+        }
+    }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { window != nil }
+    func applicationWillTerminate(_ notification: Notification) {
+        manager?.shutdown()
+        if lock >= 0 { Darwin.close(lock) }
+    }
+}
+
+let app = NSApplication.shared
+let delegate = Delegate()
+app.delegate = delegate
+app.setActivationPolicy(.regular)
+let bar = NSMenu()
+func submenu(_ title: String) -> NSMenu {
+    let menu = NSMenu(title: title)
+    bar.addItem(withTitle: title, action: nil, keyEquivalent: "").submenu = menu
+    return menu
+}
+let main = submenu("SplitFetch")
+main.addItem(
+    withTitle: "About SplitFetch", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)),
+    keyEquivalent: "")
+main.addItem(withTitle: "Requirements and Help", action: #selector(Delegate.showHelp), keyEquivalent: "?").target =
+    delegate
+main.addItem(.separator())
+main.addItem(withTitle: "Hide SplitFetch", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+main.addItem(withTitle: "Quit SplitFetch", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+let edit = submenu("Edit")
+for (title, action, key) in [
+    ("Undo", "undo:", "z"), ("Cut", "cut:", "x"), ("Copy", "copy:", "c"), ("Paste", "paste:", "v"),
+    ("Select All", "selectAll:", "a"),
+] {
+    edit.addItem(withTitle: title, action: Selector(action), keyEquivalent: key)
+}
+let win = submenu("Window")
+win.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+win.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+app.mainMenu = bar
+app.run()
